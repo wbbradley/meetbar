@@ -36,13 +36,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Backstop re-read of the calendar; changes normally arrive via EKEventStoreChanged.
     private let fetchInterval: TimeInterval = 5 * 60
 
-    private static let videoImage = NSImage(systemSymbolName: "video", accessibilityDescription: "Meetings")
-    private static let videoFillImage = NSImage(systemSymbolName: "video.fill", accessibilityDescription: "Meeting starting")
-    private static let videoSlashImage = NSImage(systemSymbolName: "video.slash", accessibilityDescription: "Calendar access off")
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        statusItem.button?.image = Self.videoImage
+        statusItem.button?.image = RingIcon.image(progress: nil)
         statusItem.button?.imagePosition = .imageLeading
         let menu = NSMenu()
         menu.delegate = self
@@ -134,11 +131,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         let title = text.isEmpty ? "" : " " + text
 
+        // The ring fills over the "soon" window, one step per countdown minute.
+        var progress: CGFloat?
+        if let next, next.start.timeIntervalSince(now) <= soonWindow {
+            let shownMinutes = (next.start.timeIntervalSince(now) / 60).rounded(.up)
+            progress = CGFloat(1 - shownMinutes * 60 / soonWindow)
+        }
+
         let alerting = next.map { isAlerting($0, now: now) } ?? false
         defer { scheduleNextTick(alerting: alerting, now: now) }
         // Alternate red/normal every half second until the menu is opened.
         let blinkOn = alerting && Int(now.timeIntervalSinceReferenceDate * 2) % 2 == 0
-        let render = "\(title)|\(alerting)|\(blinkOn)|\(accessState)"
+        let render = "\(title)|\(alerting)|\(blinkOn)|\(accessState)|\(progress.map { "\($0)" } ?? "-")"
         guard render != lastRender else { return }
         lastRender = render
 
@@ -147,12 +151,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 string: title,
                 attributes: [.foregroundColor: blinkOn ? NSColor.systemRed : NSColor.labelColor,
                              .font: NSFont.menuBarFont(ofSize: 0)])
-            button.image = blinkOn ? Self.videoFillImage : Self.videoImage
-            button.contentTintColor = blinkOn ? .systemRed : nil
+            button.image = blinkOn ? RingIcon.image(progress: nil, red: true) : RingIcon.image(progress: progress)
         } else {
             button.title = title
-            button.contentTintColor = nil
-            button.image = accessState == .denied ? Self.videoSlashImage : Self.videoImage
+            button.image = accessState == .denied
+                ? RingIcon.image(progress: nil, glyph: "exclamationmark")
+                : RingIcon.image(progress: progress)
         }
     }
 
