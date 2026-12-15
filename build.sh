@@ -10,7 +10,15 @@ cp .build/release/MeetBar "$APP/Contents/MacOS/MeetBar"
 cp Info.plist "$APP/Contents/Info.plist"
 codesign --force --sign - --identifier com.wbbradley.meetbar "$APP"
 if [[ "${1:-}" == "--install" ]]; then
-  pkill -x MeetBar 2>/dev/null || true
+  # Quit the running copy and wait for it to exit, so `open` launches the new build
+  # instead of finding the old process still alive.
+  if pkill -x MeetBar 2>/dev/null; then
+    for _ in $(seq 50); do
+      pgrep -x MeetBar >/dev/null || break
+      /bin/sleep 0.1
+    done
+    pkill -9 -x MeetBar 2>/dev/null || true
+  fi
   mkdir -p ~/Applications
   rm -rf ~/Applications/MeetBar.app
   cp -R "$APP" ~/Applications/
