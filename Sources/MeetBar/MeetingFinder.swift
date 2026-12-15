@@ -46,6 +46,7 @@ enum LinkFinder {
         if host.hasSuffix("webex.com") && (path.contains("/meet") || path.contains("/j.php") || path.contains("/join")) { return "Webex" }
         if host.hasSuffix("chime.aws") { return "Chime" }
         if host.hasSuffix("whereby.com") && path.count > 1 { return "Whereby" }
+        if host == "facetime.apple.com" && path.hasPrefix("/join") { return "FaceTime" }
         return nil
     }
 
