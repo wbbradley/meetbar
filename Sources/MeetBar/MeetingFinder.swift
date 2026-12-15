@@ -2,6 +2,8 @@ import AppKit
 import EventKit
 
 struct Meeting {
+    /// Unique per occurrence, so acknowledging one recurrence doesn't silence the next.
+    let id: String
     let title: String
     let start: Date
     let end: Date
@@ -84,7 +86,8 @@ enum MeetingFinder {
             .filter { !($0.title ?? "").lowercased().hasPrefix("canceled:") }
             .compactMap { event -> Meeting? in
                 guard let (link, service) = LinkFinder.find(in: event) else { return nil }
-                return Meeting(title: event.title ?? "(No title)", start: event.startDate, end: event.endDate,
+                return Meeting(id: "\(event.calendarItemIdentifier)|\(event.startDate.timeIntervalSince1970)",
+                               title: event.title ?? "(No title)", start: event.startDate, end: event.endDate,
                                link: link, service: service, calendarColor: event.calendar?.color)
             }
             .sorted { $0.start < $1.start }

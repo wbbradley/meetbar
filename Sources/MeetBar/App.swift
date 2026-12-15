@@ -21,11 +21,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var meetings: [Meeting] = []
     private var accessState: AccessState = .unknown
     private var timer: Timer?
+    private var lastFetch = Date.distantPast
+    /// Meetings whose pre-start alert was dismissed by opening the menu.
+    private var acknowledged: Set<String> = []
 
     private enum AccessState { case unknown, granted, denied }
 
     /// Show the meeting name in the menu bar this long before it starts.
     private let soonWindow: TimeInterval = 15 * 60
+    /// Blink the menu bar item this long before a meeting starts.
+    private let alertWindow: TimeInterval = 2 * 60
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -49,8 +54,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
 
-        timer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.refresh() }
+        // Ticks twice a second to drive the blink; re-reads the calendar every 30s.
+        timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                if Date().timeIntervalSince(self.lastFetch) >= 30 {
+                    self.refresh()
+                } else {
+                    self.updateStatusTitle()
+                }
+            }
         }
     }
 
@@ -58,6 +71,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func refresh() {
         meetings = accessState == .granted ? MeetingFinder.upcoming(store: store) : []
+        lastFetch = Date()
         updateStatusTitle()
     }
 
@@ -75,10 +89,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         } else if let next, Calendar.current.isDateInToday(next.start) {
             text = Self.timeFormatter.string(from: next.start)
         }
-        button.title = text.isEmpty ? "" : " " + text
-        button.image = NSImage(
-            systemSymbolName: accessState == .denied ? "video.slash" : "video",
-            accessibilityDescription: "Meetings")
+        let title = text.isEmpty ? "" : " " + text
+
+        if let next, isAlerting(next, now: now) {
+            // Alternate red/normal every half second until the menu is opened.
+            let on = Int(now.timeIntervalSinceReferenceDate * 2) % 2 == 0
+            let color: NSColor = on ? .systemRed : .labelColor
+            button.attributedTitle = NSAttributedString(
+                string: title,
+                attributes: [.foregroundColor: color, .font: NSFont.menuBarFont(ofSize: 0)])
+            button.image = NSImage(systemSymbolName: on ? "video.fill" : "video", accessibilityDescription: "Meeting starting")
+            button.contentTintColor = on ? .systemRed : nil
+        } else {
+            button.title = title
+            button.contentTintColor = nil
+            button.image = NSImage(
+                systemSymbolName: accessState == .denied ? "video.slash" : "video",
+                accessibilityDescription: "Meetings")
+        }
+    }
+
+    private func isAlerting(_ meeting: Meeting, now: Date) -> Bool {
+        let remaining = meeting.start.timeIntervalSince(now)
+        return remaining > 0 && remaining <= alertWindow && !acknowledged.contains(meeting.id)
+    }
+
+    func menuWillOpen(_ menu: NSMenu) {
+        let now = Date()
+        for m in meetings where isAlerting(m, now: now) {
+            acknowledged.insert(m.id)
+        }
+        updateStatusTitle()
     }
 
     private func truncate(_ s: String, to max: Int = 22) -> String {
