@@ -34,7 +34,7 @@ The app is ad-hoc signed. macOS may ask for calendar access again after you rebu
 
 Settings are stored as JSON in `~/Library/Application Support/MeetBar/settings.json`. The file has a `version` field. If MeetBar can't read the file, or it was written by a newer version, MeetBar uses its defaults and leaves the file alone.
 
-The default link patterns cover Teams, Zoom, Google Meet, Webex, Chime, Whereby, FaceTime and Google Docs. Add your own in **Settings…**.
+The default link patterns cover Teams, Zoom, Google Meet, Webex, Chime, Whereby and FaceTime calls, plus Google Docs, Google Drive, OneDrive and SharePoint files. When an update adds new defaults, MeetBar adds them to your settings file once, without touching patterns you have edited. Add your own in **Settings…**.
 
 ## Troubleshooting
 
