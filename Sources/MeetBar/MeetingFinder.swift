@@ -16,6 +16,10 @@ struct MeetingLink: Equatable {
     let url: URL
     /// The name of the pattern that matched.
     let name: String
+    /// The link's own text from the invite, when it could be recovered.
+    var text: String?
+
+    var displayName: String { text ?? name }
 }
 
 /// Finds meeting links in events using the user's patterns from Settings.
@@ -36,7 +40,6 @@ struct LinkMatcher {
     /// the URL field, then the location, then the notes.
     func links(in event: EKEvent) -> [MeetingLink] {
         var found: [MeetingLink] = []
-        var seen = Set<String>()
         var texts: [String] = []
         if let url = event.url { texts.append(url.absoluteString) }
         if let location = event.location { texts.append(location) }
@@ -46,12 +49,80 @@ struct LinkMatcher {
             for match in Self.urlRegex.matches(in: text, range: range) {
                 guard let r = Range(match.range, in: text) else { continue }
                 let raw = String(text[r]).trimmingCharacters(in: CharacterSet(charactersIn: ".,;:!?*"))
-                guard let url = URL(string: raw), let name = service(for: raw),
-                      seen.insert(url.absoluteString).inserted else { continue }
-                found.append(MeetingLink(url: url, name: name))
+                guard let url = URL(string: raw), let name = service(for: raw) else { continue }
+                let linkText = Self.linkText(in: text, before: r.lowerBound)
+                    // Text that just repeats the address adds nothing.
+                    .flatMap { raw.lowercased().contains($0.lowercased()) ? nil : $0 }
+                if let i = found.firstIndex(where: { Self.sameLink($0.url, url) }) {
+                    // Repeated link: keep the first position, but prefer the copy that
+                    // carries a query (e.g. a Zoom password) and take text if missing.
+                    if found[i].url.query == nil, url.query != nil {
+                        found[i] = MeetingLink(url: url, name: found[i].name, text: found[i].text)
+                    }
+                    if found[i].text == nil { found[i].text = linkText }
+                } else {
+                    found.append(MeetingLink(url: url, name: name, text: linkText))
+                }
             }
         }
         return found
+    }
+
+    /// The same link, or the same link with a query added (Google Meet appends a
+    /// tracking query; a Zoom location may omit the password). Links whose queries
+    /// differ are different: SharePoint identifies documents by query.
+    private static func sameLink(_ a: URL, _ b: URL) -> Bool {
+        if a == b { return true }
+        guard a.query == nil || b.query == nil,
+              a.host?.lowercased() == b.host?.lowercased(),
+              a.path == b.path, a.fragment == b.fragment else { return false }
+        return true
+    }
+
+    /// Words that label a link without saying what it is.
+    private static let genericLinkText: Set<String> = [
+        "join", "location", "link", "url", "here", "click here", "where", "web", "meeting link",
+    ]
+
+    /// Recovers a link's text from plain-text notes, where calendars flatten links
+    /// into one of three shapes: `text<url>` (an HTML link), `Label: url`, or a
+    /// label on the line just above a URL that sits alone on its line.
+    static func linkText(in text: String, before start: String.Index) -> String? {
+        // Swift treats "\r\n" as one Character, so match any newline character.
+        let lineStart = text[..<start].lastIndex(where: \.isNewline).map { text.index(after: $0) } ?? text.startIndex
+        var sameLine = Substring(text[lineStart..<start])
+
+        if sameLine.hasSuffix("<") {
+            sameLine.removeLast()
+            // Several links can share a line: "a<url1> | b<url2>".
+            if let sep = sameLine.lastIndex(where: { $0 == ">" || $0 == "|" }) {
+                sameLine = sameLine[sameLine.index(after: sep)...]
+            }
+            return cleanLinkText(sameLine)
+        }
+
+        let beforeOnLine = sameLine.trimmingCharacters(in: .whitespaces)
+        if !beforeOnLine.isEmpty {
+            return beforeOnLine.hasSuffix(":") ? cleanLinkText(beforeOnLine.dropLast()) : nil
+        }
+
+        // URL alone on its line: use the line directly above, if it reads like a label.
+        guard lineStart > text.startIndex else { return nil }
+        let previousEnd = text.index(before: lineStart)
+        let previousStart = text[..<previousEnd].lastIndex(where: \.isNewline).map { text.index(after: $0) } ?? text.startIndex
+        let previous = text[previousStart..<previousEnd].trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !previous.hasSuffix("."), !previous.contains("://") else { return nil }
+        return cleanLinkText(previous.hasSuffix(":") ? previous.dropLast() : Substring(previous))
+    }
+
+    private static func cleanLinkText<S: StringProtocol>(_ raw: S) -> String? {
+        let t = raw.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: ":-–—|•*_[]()")))
+        guard (2...40).contains(t.count),
+              t.rangeOfCharacter(from: .letters) != nil,
+              !t.contains("://"),
+              !genericLinkText.contains(t.lowercased())
+        else { return nil }
+        return t
     }
 
     /// The name of the first enabled pattern matching the whole link, if any.

@@ -274,13 +274,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func linkItem(_ link: MeetingLink) -> NSMenuItem {
-        let li = NSMenuItem(title: link.name, action: #selector(openLink(_:)), keyEquivalent: "")
+        let li = NSMenuItem(title: link.displayName, action: #selector(openLink(_:)), keyEquivalent: "")
         li.target = self
         li.representedObject = link.url
         li.toolTip = link.url.absoluteString
-        let title = NSMutableAttributedString(string: link.name, attributes: [.font: NSFont.menuFont(ofSize: 0)])
+        let title = NSMutableAttributedString(string: link.displayName, attributes: [.font: NSFont.menuFont(ofSize: 0)])
+        // With link text, the pattern name moves into the grey detail.
+        let detail = (link.text == nil ? "" : link.name + " · ") + Self.shortLink(link.url)
         title.append(NSAttributedString(
-            string: "  " + Self.shortLink(link.url),
+            string: "  " + detail,
             attributes: [.font: NSFont.menuFont(ofSize: 11), .foregroundColor: NSColor.secondaryLabelColor]))
         li.attributedTitle = title
         return li
