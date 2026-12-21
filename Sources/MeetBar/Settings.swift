@@ -21,6 +21,8 @@ struct Settings: Codable, Equatable {
     /// Calendars MeetBar doesn't search (EKCalendar.calendarIdentifier). Stored as
     /// exclusions so newly added calendars are searched by default.
     var excludedCalendarIDs: [String] = []
+    /// Play a sound while the menu bar item flashes red.
+    var beepWhileAlerting = true
 
     /// Default patterns first shipped in format 2. Upgrading a format 1 file adds
     /// any of these it lacks (see `addingMissingPatterns`).
@@ -80,6 +82,7 @@ struct Settings: Codable, Equatable {
         linkPatterns = try c.decodeIfPresent([LinkPattern].self, forKey: .linkPatterns) ?? Settings.defaults.linkPatterns
         openZoomInApp = try c.decodeIfPresent(Bool.self, forKey: .openZoomInApp) ?? Settings.defaults.openZoomInApp
         excludedCalendarIDs = try c.decodeIfPresent([String].self, forKey: .excludedCalendarIDs) ?? []
+        beepWhileAlerting = try c.decodeIfPresent(Bool.self, forKey: .beepWhileAlerting) ?? true
     }
 }
 

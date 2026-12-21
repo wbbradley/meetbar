@@ -112,6 +112,7 @@ struct SettingsView: View {
                 Divider()
 
                 Toggle("Open Zoom join links in the Zoom app (when installed)", isOn: $store.settings.openZoomInApp)
+                Toggle("Beep while the menu bar item flashes red (until you open the menu)", isOn: $store.settings.beepWhileAlerting)
             }
             .disabled(store.loadProblem != nil)
 

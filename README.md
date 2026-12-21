@@ -4,7 +4,7 @@ A small macOS menu bar app that shows your upcoming meetings and opens their lin
 
 <img src="docs/menu.png" alt="MeetBar's menu: the next meeting with a countdown in the menu bar, today's and tomorrow's meetings below, and a submenu with a meeting's Zoom and Google Docs links" width="780">
 
-- **Countdown in the menu bar.** The ring fills over the 15 minutes before your next meeting and flashes red in the last two, until you click it.
+- **Countdown in the menu bar.** The ring fills over the 15 minutes before your next meeting then flashes red from two minutes before the start, and beeps from 25 seconds before, until you click it (or the meeting ends). The beep can be turned off in Settings.
 - **Every link in the invite.** Links that match your patterns are listed. A meeting with several links gets a submenu, so you can join the call and then open the agenda doc.
 - **Works with any calendar on your Mac.** That includes Microsoft 365/Exchange, Google and iCloud. Choose which calendars to include from the **Calendars** submenu (⌥-click to change several at once).
 - **Configurable.** Edit the link patterns (regular expressions) in **Settings…**, and test a link against them.

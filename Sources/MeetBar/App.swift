@@ -26,15 +26,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// What the status item currently shows, so unchanged ticks skip the redraw.
     private var lastRender: String?
     private var lastFetch = Date.distantPast
-    /// Meetings whose pre-start alert was dismissed by opening the menu.
+    /// Meetings whose alert was dismissed by opening the menu.
     private var acknowledged: Set<String> = []
+    /// Meetings already under way at launch don't alert, so relaunching mid-meeting is quiet.
+    private let launchDate = Date()
+    private var lastBeep = Date.distantPast
+    private let alertSound = NSSound(named: "Hero")
 
     private enum AccessState { case unknown, granted, denied }
 
     /// Show the meeting name in the menu bar this long before it starts.
     private let soonWindow: TimeInterval = 15 * 60
-    /// Blink the menu bar item this long before a meeting starts.
+    /// Blink the menu bar item from this long before a meeting starts until the
+    /// menu is opened or the meeting ends.
     private let alertWindow: TimeInterval = 2 * 60
+    /// While blinking, beep this often (when enabled in settings).
+    private let beepInterval: TimeInterval = 3
+    /// Beeping starts this long before a meeting starts (flashing starts earlier).
+    private let beepWindow: TimeInterval = 25
     /// Backstop re-read of the calendar; changes normally arrive via EKEventStoreChanged.
     private let fetchInterval: TimeInterval = 5 * 60
 
@@ -153,8 +162,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             progress = CGFloat(1 - shownMinutes * 60 / soonWindow)
         }
 
-        let alerting = next.map { isAlerting($0, now: now) } ?? false
+        let alerting = meetings.contains { isAlerting($0, now: now) }
         defer { scheduleNextTick(alerting: alerting, now: now) }
+        let beeping = meetings.contains { isAlerting($0, now: now) && $0.start.timeIntervalSince(now) <= beepWindow }
+        if beeping, settingsStore.settings.beepWhileAlerting, now.timeIntervalSince(lastBeep) >= beepInterval - 0.1 {
+            alertSound?.stop()
+            alertSound?.play()
+            lastBeep = now
+        }
         // Alternate red/normal every half second until the menu is opened.
         let blinkOn = alerting && Int(now.timeIntervalSinceReferenceDate * 2) % 2 == 0
         let render = "\(title)|\(alerting)|\(blinkOn)|\(accessState)|\(progress.map { "\($0)" } ?? "-")"
@@ -176,8 +191,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func isAlerting(_ meeting: Meeting, now: Date) -> Bool {
-        let remaining = meeting.start.timeIntervalSince(now)
-        return remaining > 0 && remaining <= alertWindow && !acknowledged.contains(meeting.id)
+        meeting.start.timeIntervalSince(now) <= alertWindow
+            && meeting.end > now
+            && meeting.start > launchDate
+            && !acknowledged.contains(meeting.id)
     }
 
     func menuWillOpen(_ menu: NSMenu) {
@@ -185,6 +202,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         for m in meetings where isAlerting(m, now: now) {
             acknowledged.insert(m.id)
         }
+        alertSound?.stop()
         updateStatusTitle()
     }
 
